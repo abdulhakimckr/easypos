@@ -32,14 +32,14 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .hello{margin:22px 0 22px}
 .hello small{display:block;color:var(--mut);font-size:17px;margin-bottom:6px}
 .hello h1{font-size:44px;font-weight:700}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;grid-auto-rows:minmax(0,1fr);max-height:560px}
-.tile{border-radius:28px;padding:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;min-height:170px;background:var(--card);transition:transform .1s}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{border-radius:28px;padding:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;min-height:min(46vw,230px);background:var(--card);transition:transform .1s}
 .tile:active{transform:scale(.97)}
 .tile svg{width:52px;height:52px}
 .tile span{font:700 24px/1.1 'Inter Tight',sans-serif}
 .tile small{display:block;font:400 14px Inter,sans-serif;opacity:.75;margin-top:4px}
 .tile.a{background:var(--rose);color:#1a0f1f}
-.tile.w{grid-column:1/-1;flex-direction:row;align-items:center;gap:18px;justify-content:flex-start;min-height:110px}
+.tile.w{grid-column:1/-1;flex-direction:row;align-items:center;gap:18px;justify-content:flex-start;min-height:120px}
 .foot{color:var(--dusk);font-size:13px;text-align:center;margin-top:16px}
 /* kamera */
 .cam{position:relative;background:#000;border-radius:24px;overflow:hidden;aspect-ratio:4/3}
@@ -124,7 +124,7 @@ async function load(){
   let all=[],from=0;
   for(;;){const r=await api(`products?select=id,barcode,name,price&order=name&offset=${from}&limit=1000`);all=all.concat(r);if(r.length<1000)break;from+=1000}
   items=all;keep();render();
- }catch(e){toast('İnternet yok, kayıtlı liste kullanılıyor','e')}
+ }catch(e){toast(navigator.onLine?'Ürün listesine ulaşılamadı':'İnternet yok, kayıtlı liste kullanılıyor','e')}
 }
 const byCode=c=>items.find(p=>p.barcode===c);
 async function saveItem(p){
