@@ -1,0 +1,34 @@
+# Supabase ücretsiz projesi 7 gün kullanılmazsa duraklar.
+# Bu iş 3 günde bir ürün listesini okuyarak projeyi canlı tutar.
+name: Supabase'i canlı tut
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ürün listesini oku
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://hhaynctpodqovizkibiv.supabase.co/rest/v1/products?select=id&limit=1" \
+            -H "apikey: sb_publishable_EaYAc16vm8qzAKGIDznvjw_xIwH8mnX")
+          echo "Supabase cevabı: $code"
+          test "$code" = "200"
+      # GitHub, 60 gün hiç değişiklik olmayan depolarda zamanlanmış işleri durdurur.
+      # Bu yüzden son kontrol tarihini dosyaya yazıp kaydediyoruz.
+      - name: Son kontrol tarihini kaydet
+        run: |
+          date -u +"%Y-%m-%d %H:%M UTC" > son-kontrol.txt
+          git config user.name "easypos-bot"
+          git config user.email "easypos-bot@users.noreply.github.com"
+          git add son-kontrol.txt
+          git commit -m "Supabase canlı: $(date -u +%F)" || exit 0
+          git push
