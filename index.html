@@ -206,12 +206,13 @@ function render(){
   h=top('Ürün ekle')+`<button class="btn" data-a="addscan">${'Barkod okutarak ekle'}</button>
   <button class="btn g" data-a="newitem">Barkodsuz yeni ürün</button>
   <label for="aq">Ürün ara (fiyat değiştirmek için)</label><input id="aq" class="inp" placeholder="Örn. süt" value="${esc(ui.q||'')}" autocomplete="off">
-  <h3 class="sec">${q?'Bulunanlar':'Eksiği olan ürünler'} <span>${q?list.length:miss.length}</span></h3>
+  <h3 class="sec">${q?'Bulunanlar':'Barkodu ya da fiyatı eksik'} <span>${q?list.length:miss.length}</span></h3>
   <div id="al">${rows(list,q?'Bulunamadı.':'Hepsi tamam: her ürünün fiyatı ve barkodu var.')}</div>`}
  if(v==='addscan')h=top('Ürün ekle')+camHtml(true,'Eklenecek ürünün barkodunu okutun');
  if(v==='fieldscan')h=`<div class="top"><button class="back" data-a="backform" aria-label="Geri">${I.back}</button><h2>Barkodu okut</h2></div>`+camHtml(true,'Ürünün barkodunu okutun');
  if(v==='form')h=formHtml();
  $('app').innerHTML=h;
+ if(v==='form'&&ui.focusPrice){ui.focusPrice=0;setTimeout(()=>$('fp')?.focus(),80)}
  if(['scan','cart','addscan','fieldscan'].includes(v)&&!ui.sheet)startCam(codeFor(v));else if(!ui.sheet)stopCam();
 }
 const rows=(l,emptyMsg)=>l.length?l.map(p=>`<button class="row" data-id="${p.id}"><div class="g">${esc(p.name)}<small>${p.barcode?esc(p.barcode):'Barkod yok'}</small></div>${p.price!=null?`<b>${tl(p.price)}</b>`:'<b class="no">Fiyat yok</b>'}</button>`).join(''):`<div class="empty">${emptyMsg}</div>`;
@@ -224,7 +225,7 @@ function formHtml(){
  <label for="fn">Ürün adı</label><input id="fn" class="inp" value="${esc(f.name)}" placeholder="Örn. Süt 1L" autocomplete="off">
  <div id="mt">${matchHtml(m)}</div>
  <label for="fp">Fiyat (₺)</label><input id="fp" class="inp big" inputmode="decimal" value="${f.price!=null&&f.price!==''?String(f.price).replace('.',','):''}" placeholder="0,00" autocomplete="off">
- <label for="fb">Barkod</label><div class="bcf"><input id="fb" class="inp" inputmode="numeric" value="${esc(f.barcode||'')}" placeholder="Yok" autocomplete="off"><button type="button" class="sb" data-a="fieldscan">Okut</button></div>
+ <label for="fb">Barkod</label>${f.barcode?'':'<button type="button" class="btn" data-a="fieldscan" style="margin:0 0 8px">Barkodunu okut</button>'}<div class="bcf"><input id="fb" class="inp" inputmode="numeric" value="${esc(f.barcode||'')}" placeholder="Okutun ya da yazın" autocomplete="off"><button type="button" class="sb" data-a="fieldscan">Okut</button></div>
  <button class="btn">Kaydet</button></form>
  ${f.id?'<button class="btn t" data-a="del">Ürünü sil</button>':''}`;
 }
@@ -234,7 +235,7 @@ const readForm=()=>{if(!$('fn'))return;ui.form.name=$('fn').value;ui.form.price=
 function codeFor(v){
  if(v==='scan')return c=>go('price',{code:c});
  if(v==='addscan')return c=>openForm(byCode(c)||{barcode:c},'add');
- if(v==='fieldscan')return c=>{ui.form.barcode=c;go('form')};
+ if(v==='fieldscan')return c=>{ui.form.barcode=c;ui.focusPrice=1;go('form')};
  if(v==='cart')return c=>{const p=byCode(c);
   if(p&&p.price!=null)return addToCart(p.barcode,p.name,p.price);
   camOn=false;sheet(`<h2 style="font-size:26px">${p?esc(p.name):'Kayıtlı olmayan ürün'}</h2><p class="sub">${p?'Fiyatı girilmemiş.':'Barkod: '+esc(c)}</p>
