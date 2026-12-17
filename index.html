@@ -122,18 +122,18 @@ async function load(){
  if(!LIVE)return;
  try{
   let all=[],from=0;
-  for(;;){const r=await api(`products?select=id,barcode,name,price&order=name&offset=${from}&limit=1000`);all=all.concat(r);if(r.length<1000)break;from+=1000}
+  for(;;){const r=await api(`products?select=id,barcode,product_name,selling_price&order=product_name&offset=${from}&limit=1000`);all=all.concat(r.map(x=>({id:x.id,barcode:x.barcode||null,name:x.product_name||'',price:x.selling_price>0?+x.selling_price:null})));if(r.length<1000)break;from+=1000}
   items=all;keep();render();
  }catch(e){toast(navigator.onLine?'Ürün listesine ulaşılamadı':'İnternet yok, kayıtlı liste kullanılıyor','e')}
 }
 const byCode=c=>items.find(p=>p.barcode===c);
 async function saveItem(p){
- const body={name:p.name.trim(),barcode:p.barcode||null,price:p.price};
+ const body={name:p.name.trim(),barcode:p.barcode||null,price:p.price};const row={product_name:body.name,barcode:body.barcode,selling_price:body.price??0};
  const other=p.barcode&&items.find(x=>x.barcode===p.barcode&&x.id!==p.id);
  if(other)throw new Error('Bu barkod zaten "'+other.name+'" ürününe ait');
  if(!LIVE){if(p.id)Object.assign(items.find(x=>x.id===p.id),body);else items.push({id:Date.now(),...body});keep();return}
- if(p.id){const [r]=await api('products?id=eq.'+p.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...body,updated_at:new Date().toISOString()})});Object.assign(items.find(x=>x.id===p.id),r)}
- else{const [r]=await api('products',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});items.push(r)}
+ if(p.id){const [r]=await api('products?id=eq.'+p.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...row,updated_at:new Date().toISOString()})});Object.assign(items.find(x=>x.id===p.id),body)}
+ else{const [r]=await api('products',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(row)});items.push({id:r.id,...body})}
  items.sort((a,b)=>a.name.localeCompare(b.name,'tr'));keep();
 }
 async function delItem(id){
@@ -258,8 +258,8 @@ document.addEventListener('click',async e=>{
  if(!b)return;
  if(b.classList.contains('sheet')&&e.target!==b)return;
  const d=b.dataset;
- if(d.id)return openForm(items.find(p=>p.id==d.id),'add');
- if(d.pick){readForm();const p=items.find(x=>x.id==d.pick);ui.form={...ui.form,id:p.id,name:p.name,price:ui.form.price!==''?ui.form.price:(p.price??'')};return go('form')}
+ if(d.id)return openForm(items.find(p=>String(p.id)===d.id),'add');
+ if(d.pick){readForm();const p=items.find(x=>String(x.id)===d.pick);ui.form={...ui.form,id:p.id,name:p.name,price:ui.form.price!==''?ui.form.price:(p.price??'')};return go('form')}
  if(d.inc){cart[d.inc].q++;keepCart();return renderCart()}
  if(d.dec){if(--cart[d.dec].q<=0)cart.splice(d.dec,1);keepCart();return renderCart()}
  const a=d.a;
