@@ -94,8 +94,8 @@ label{display:block;font-size:16px;color:var(--mut);margin:16px 0 6px}
 <div id="app"></div>
 <div id="ov"></div>
 <input type="file" id="pic" accept="image/*" capture="environment" hidden>
-<script src="config.js"></script>
-<script src="barcode.js"></script>
+<script src="config.js?v5"></script>
+<script src="barcode.js?v5"></script>
 <script>
 {
 const CFG=window.EASYPOS||{};
@@ -142,6 +142,7 @@ async function delItem(id){
 }
 
 /* ---------- kamera ---------- */
+let nScan=0;const dbg=t=>{const d=$('dbg');if(d)d.textContent=t};
 let reader=null,camOn=false,lastCode='',lastT=0,onCode=null,det=null,loopT=0;
 const FORMATS=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
 async function detector(){
@@ -162,7 +163,7 @@ async function startCam(cb){
   if(!$('vid')||$('vid')!==v){st.getTracks().forEach(t=>t.stop());return}
   reader=st;v.srcObject=st;v.setAttribute('playsinline','');v.muted=true;await v.play().catch(()=>{});
   const tr=st.getVideoTracks()[0];try{await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
-  camOn=true;await detector();scanLoop(v);
+  camOn=true;dbg('Kamera açık '+v.videoWidth+'×'+v.videoHeight+' · okuyucu yükleniyor…');try{await detector();dbg('Kamera açık '+v.videoWidth+'×'+v.videoHeight+' · okuyucu hazır (v5)')}catch(e){dbg('Okuyucu yüklenemedi: '+e.message)}scanLoop(v);
  }catch(e){camMsg('Kamera izni verilmedi. Ayarlar → Safari → Kamera → İzin ver. Ya da fotoğraf çekin.')}
 }
 async function scanLoop(v){
@@ -172,7 +173,7 @@ async function scanLoop(v){
   // çerçevenin olduğu orta bölgeyi oku
   const W=v.videoWidth,H=v.videoHeight,cw=W*.9,ch=H*.6,sc=Math.min(1,1280/cw);
   cv.width=cw*sc;cv.height=ch*sc;cx.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,cv.width,cv.height);
-  try{const r=await det.detect(cv);if(r.length&&camOn)hit(r[0].rawValue)}catch(e){}
+  try{const r=await det.detect(cv);nScan++;if(r.length&&camOn)hit(r[0].rawValue);if(nScan%10==0)dbg('Taranıyor… ('+nScan+') '+v.videoWidth+'×'+v.videoHeight)}catch(e){dbg('Okuma hatası: '+e.message)}
  }
  loopT=setTimeout(()=>scanLoop(v),120);
 }
@@ -190,7 +191,7 @@ $('pic').addEventListener('cancel',()=>restartCam());
 addEventListener('focus',()=>setTimeout(restartCam,600));
 function restartCam(){if(['scan','cart','addscan','fieldscan'].includes(ui.v)&&!ui.sheet&&!reader)startCam(codeFor(ui.v))}
 // iOS: kamera önce kullanıcı dokunuşuyla açılmalı
-const camHtml=(full,msg)=>`<div class="cam ${full?'full':''}"><video id="vid" playsinline muted autoplay></video><div class="frame"></div><div class="line"></div><div class="msg">${msg}</div></div>
+const camHtml=(full,msg)=>`<div class="cam ${full?'full':''}"><video id="vid" playsinline muted autoplay></video><div class="frame"></div><div class="line"></div><div class="msg">${msg}</div></div><div class="note" id="dbg" style="text-align:center;margin-top:6px">Okuyucu hazırlanıyor…</div>
  <form class="man" data-f="man"><input id="mc" class="inp" inputmode="numeric" placeholder="Barkodu elle yaz" autocomplete="off" aria-label="Barkod numarası"><button class="sb">Tamam</button></form>
  <label for="pic" class="btn t" data-a="photo">Okumuyorsa fotoğraf çek</label>`;
 
@@ -209,7 +210,7 @@ function render(){
    <button class="tile" data-a="cart">${I.cart}<div><span>Sepet oluştur</span><small>${cart.length?cart.reduce((a,x)=>a+x.q,0)+' ürün sepette':'Okut, toplasın'}</small></div></button>
    <button class="tile w" data-a="add">${I.add}<div><span>Ürün ekle</span><small>${items.length} ürün${items.filter(p=>p.price==null).length?' · '+items.filter(p=>p.price==null).length+' fiyatsız':''}</small></div></button>
   </div>
-  <div class="foot">${LIVE?'':'Deneme modu: ürünler yalnızca bu telefonda'}</div>`;
+  <div class="foot">${LIVE?'':'Deneme modu: ürünler yalnızca bu telefonda'} · sürüm v5</div>`;
  if(v==='scan')h=top('Barkod okut')+camHtml(true,'Barkodu çerçeveye tutun');
  if(v==='price'){const p=byCode(ui.code);
   h=top('Fiyat')+(p?`<div class="res"><div class="nm">${esc(p.name)}</div>${p.price!=null?`<div class="pr">${tl(p.price)}</div>`:`<span class="pill">Fiyat girilmemiş</span>`}<div class="bc">${esc(ui.code)}</div></div>
