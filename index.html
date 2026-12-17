@@ -95,7 +95,7 @@ label{display:block;font-size:16px;color:var(--mut);margin:16px 0 6px}
 <div id="ov"></div>
 <input type="file" id="pic" accept="image/*" capture="environment" hidden>
 <script src="config.js"></script>
-<script src="zxing.min.js"></script>
+<script src="barcode.js"></script>
 <script>
 {
 const CFG=window.EASYPOS||{};
@@ -142,34 +142,57 @@ async function delItem(id){
 }
 
 /* ---------- kamera ---------- */
-let reader=null,camOn=false,lastCode='',lastT=0,onCode=null;
-function hints(){const h=new Map(),F=ZXing.BarcodeFormat;h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);return h}
+let reader=null,camOn=false,lastCode='',lastT=0,onCode=null,det=null,loopT=0;
+const FORMATS=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
+async function detector(){
+ if(det)return det;
+ try{if('BarcodeDetector' in window){const ok=await BarcodeDetector.getSupportedFormats();if(ok.includes('ean_13'))return det=new BarcodeDetector({formats:FORMATS.filter(f=>ok.includes(f))})}}catch(e){}
+ const A=window.BarcodeDetectionAPI;
+ A.setZXingModuleOverrides({locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('zxing_reader.wasm',location.href).href:pre+p});
+ det=new A.BarcodeDetector({formats:FORMATS});return det;
+}
+detector().catch(()=>{});
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 async function startCam(cb){
  onCode=cb;const v=$('vid');if(!v)return;
- if(!window.ZXing||!navigator.mediaDevices?.getUserMedia){camMsg('Kamera açılamadı. Aşağıdan fotoğraf çekin ya da barkodu yazın.');return}
  stopCam();
- v.setAttribute('playsinline','');v.muted=true;
- reader=new ZXing.BrowserMultiFormatReader(hints(),250);camOn=true;
+ if(!navigator.mediaDevices?.getUserMedia){camMsg('Kamera açılamadı. Fotoğraf çekin ya da barkodu yazın.');return}
  try{
-  await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},v,(res)=>{
-   if(!res||!camOn)return;const c=res.getText(),t=Date.now();
-   if(c===lastCode&&t-lastT<1800)return;lastCode=c;lastT=t;beep();onCode&&onCode(c);
-  });
+  const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+  if(!$('vid')||$('vid')!==v){st.getTracks().forEach(t=>t.stop());return}
+  reader=st;v.srcObject=st;v.setAttribute('playsinline','');v.muted=true;await v.play().catch(()=>{});
+  const tr=st.getVideoTracks()[0];try{await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  camOn=true;await detector();scanLoop(v);
  }catch(e){camMsg('Kamera izni verilmedi. Ayarlar → Safari → Kamera → İzin ver. Ya da fotoğraf çekin.')}
 }
-function stopCam(){camOn=false;try{reader&&reader.reset()}catch(e){}reader=null}
+async function scanLoop(v){
+ clearTimeout(loopT);
+ if(!reader)return;
+ if(camOn&&v.videoWidth&&document.body.contains(v)){
+  // çerçevenin olduğu orta bölgeyi oku
+  const W=v.videoWidth,H=v.videoHeight,cw=W*.9,ch=H*.6,sc=Math.min(1,1280/cw);
+  cv.width=cw*sc;cv.height=ch*sc;cx.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,cv.width,cv.height);
+  try{const r=await det.detect(cv);if(r.length&&camOn)hit(r[0].rawValue)}catch(e){}
+ }
+ loopT=setTimeout(()=>scanLoop(v),120);
+}
+function hit(c){const t=Date.now();if(c===lastCode&&t-lastT<1800)return;lastCode=c;lastT=t;beep();onCode&&onCode(c)}
+function stopCam(){camOn=false;clearTimeout(loopT);try{reader&&reader.getTracks().forEach(t=>t.stop())}catch(e){}reader=null}
 const camMsg=t=>{const m=document.querySelector('.cam .msg');if(m)m.textContent=t};
 let ac;function beep(){try{ac??=new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1500;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.09)}catch(e){}navigator.vibrate?.(60);document.querySelector('.cam')?.classList.add('flash');setTimeout(()=>document.querySelector('.cam')?.classList.remove('flash'),400)}
 async function fromPhoto(file){
- const bmp=await createImageBitmap(file),s=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+ const bmp=await createImageBitmap(file),s=Math.min(1,2000/Math.max(bmp.width,bmp.height));
  const c=document.createElement('canvas');c.width=bmp.width*s;c.height=bmp.height*s;c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
- const r=await new ZXing.BrowserMultiFormatReader(hints()).decodeFromImageUrl(c.toDataURL('image/jpeg',.92));return r.getText();
+ const d=await detector(),r=await d.detect(c);if(!r.length)throw new Error('yok');return r[0].rawValue;
 }
-$('pic').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const c=await fromPhoto(f);beep();onCode&&onCode(c)}catch(err){toast('Barkod okunamadı, tekrar deneyin','e')}});
+$('pic').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return restartCam();try{const c=await fromPhoto(f);beep();onCode&&onCode(c)}catch(err){toast('Barkod okunamadı, yakından ve net çekin','e');restartCam()}});
+$('pic').addEventListener('cancel',()=>restartCam());
+addEventListener('focus',()=>setTimeout(restartCam,600));
+function restartCam(){if(['scan','cart','addscan','fieldscan'].includes(ui.v)&&!ui.sheet&&!reader)startCam(codeFor(ui.v))}
 // iOS: kamera önce kullanıcı dokunuşuyla açılmalı
 const camHtml=(full,msg)=>`<div class="cam ${full?'full':''}"><video id="vid" playsinline muted autoplay></video><div class="frame"></div><div class="line"></div><div class="msg">${msg}</div></div>
  <form class="man" data-f="man"><input id="mc" class="inp" inputmode="numeric" placeholder="Barkodu elle yaz" autocomplete="off" aria-label="Barkod numarası"><button class="sb">Tamam</button></form>
- <button class="btn t" data-a="photo">Okumuyorsa fotoğraf çek</button>`;
+ <label for="pic" class="btn t" data-a="photo">Okumuyorsa fotoğraf çek</label>`;
 
 /* ---------- ekranlar ---------- */
 let ui={v:'home'},cart=[];
@@ -266,7 +289,7 @@ document.addEventListener('click',async e=>{
  const a=d.a;
  if(a==='home'){stopCam();go('home',{q:''})}
  if(['scan','cart','add','addscan'].includes(a))go(a);
- if(a==='photo')$('pic').click();
+ if(a==='photo')stopCam();
  if(a==='editcode'){const p=byCode(ui.code);openForm(p||{barcode:ui.code},'home')}
  if(a==='newitem')openForm({},'add');
  if(a==='fieldscan'){readForm();go('fieldscan')}
